@@ -21,15 +21,20 @@ export const voiceChatRouter = Router();
 
 async function buildChatResponse(message) {
   const reply = await generateAssistantReply(message);
-  const emotion = detectEmotion(reply);
-  return { reply, emotion };
+  const emotionResult = detectEmotion(reply);
+  return {
+    reply,
+    emotion: emotionResult.primary,
+    emotionConfidence: emotionResult.confidence,
+    emotionSecondary: emotionResult.secondary,
+  };
 }
 
 async function handleTextChat(req, res) {
   try {
     const message = req.body?.message || "";
-    const { reply, emotion } = await buildChatResponse(message);
-    res.json({ reply, emotion });
+    const { reply, emotion, emotionConfidence, emotionSecondary } = await buildChatResponse(message);
+    res.json({ reply, emotion, emotionConfidence, emotionSecondary });
   } catch (error) {
     console.error("Text chat failed:", error);
     res.status(500).json({
@@ -67,11 +72,13 @@ voiceChatRouter.post("/api/voice-chat", audioRawParser, async (req, res) => {
       return;
     }
 
-    const { reply, emotion } = await buildChatResponse(transcript);
+    const { reply, emotion, emotionConfidence, emotionSecondary } = await buildChatResponse(transcript);
     res.json({
       transcript,
       reply,
       emotion,
+      emotionConfidence,
+      emotionSecondary,
       language: transcription.language,
     });
   } catch (error) {

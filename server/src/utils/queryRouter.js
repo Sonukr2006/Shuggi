@@ -1,7 +1,9 @@
 /**
- * Query Router - Intelligent routing between local Ollama and cloud OpenAI
- * Production-grade query classification system
+ * Query Router - Intelligent routing between local Ollama and cloud Gemini
+ * Production-grade query classification system with health tracking and interview override
  */
+
+import { config } from '../config.js';
 
 const CLOUD_REQUIRED_KEYWORDS = [
   // Real-time information
@@ -36,15 +38,83 @@ class QueryRouter {
       cloudQueries: 0,
       localQueries: 0,
       cachedQueries: 0,
+      forcedCloudQueries: 0,
     };
+
+    // Gemini health status - default to available if API key is configured
+    this.geminiAvailable = !!config.geminiApiKey;
+  }
+
+  /**
+   * Set Gemini availability status (called by health check in websocket.js)
+   * Logs state changes for observability
+   * @param {boolean} available
+   */
+  setGeminiAvailable(available) {
+    const prev = this.geminiAvailable;
+    this.geminiAvailable = !!available;
+
+    if (prev !== this.geminiAvailable) {
+      if (this.geminiAvailable) {
+        console.log('[QueryRouter] Gemini recovered — cloud routing re-enabled');
+      } else {
+        console.log('[QueryRouter] Gemini unavailable — forcing local routing');
+      }
+    }
+  }
+
+  /**
+   * Check if Gemini is currently available
+   * @returns {boolean}
+   */
+  isGeminiAvailable() {
+    return this.geminiAvailable;
+  }
+
+  /**
+   * Interview mode override — always route to cloud when interview is active
+   * @returns {boolean}
+   */
+  shouldUseCloudForInterview() {
+    return true;
+  }
+
+  /**
+   * Force cloud routing, bypassing scoring (used for interview mode)
+   * Returns false if Gemini is not available even when forced
+   * @param {string} query
+   * @param {string} [reason='interview_mode']
+   * @returns {{ useCloud: boolean, provider: 'gemini' | 'ollama', reason: string }}
+   */
+  forceCloud(query, reason = 'interview_mode') {
+    this.stats.totalQueries++;
+
+    if (!this.geminiAvailable) {
+      // Even forced cloud falls back to local when Gemini is down
+      this.stats.localQueries++;
+      console.log(`[QueryRouter] forceCloud denied — Gemini unavailable (reason: ${reason})`);
+      return { useCloud: false, provider: 'ollama', reason: 'gemini_unavailable' };
+    }
+
+    this.stats.cloudQueries++;
+    this.stats.forcedCloudQueries++;
+    return { useCloud: true, provider: 'gemini', reason };
   }
 
   /**
    * Determine if query requires cloud processing
    * Uses multi-factor scoring system for accuracy
+   * Returns false if Gemini is not available (forces local routing)
    */
   shouldUseCloud(query) {
     if (!query || typeof query !== 'string') return false;
+
+    // If Gemini is unavailable, always route locally
+    if (!this.geminiAvailable) {
+      this.stats.totalQueries++;
+      this.stats.localQueries++;
+      return false;
+    }
 
     const normalized = query.toLowerCase().trim();
 
@@ -132,7 +202,7 @@ class QueryRouter {
   }
 
   /**
-   * Get routing decision with metadata
+   * Get routing decision with metadata including provider field
    */
   getDecisionWithMetadata(query) {
     const useCloud = this.shouldUseCloud(query);
@@ -140,6 +210,7 @@ class QueryRouter {
 
     return {
       useCloud,
+      provider: useCloud ? 'gemini' : 'ollama',
       confidence: calculateConfidence(useCloud, cached),
       factors: cached?.factors || [],
       score: cached?.score || 0,
@@ -153,6 +224,7 @@ class QueryRouter {
     const total = this.stats.totalQueries || 1;
     return {
       ...this.stats,
+      geminiAvailable: this.geminiAvailable,
       cloudPercentage: ((this.stats.cloudQueries / total) * 100).toFixed(2),
       cacheHitRate: ((this.stats.cachedQueries / total) * 100).toFixed(2),
       avgCacheSize: this.cache.size,
@@ -175,6 +247,7 @@ class QueryRouter {
       cloudQueries: 0,
       localQueries: 0,
       cachedQueries: 0,
+      forcedCloudQueries: 0,
     };
   }
 }

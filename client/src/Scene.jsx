@@ -8,6 +8,7 @@ import Blink from "./components/Blink";
 import Idle from "./components/Idle";
 import HeadLookAt from "./components/HeadLookAt";
 import LipSync from "./components/LipSync";
+import AnimationOrchestrator from "./components/AnimationOrchestrator";
 
 function VrmUpdater({ avatarRef }) {
   useFrame((_, delta) => {
@@ -17,7 +18,16 @@ function VrmUpdater({ avatarRef }) {
   return null;
 }
 
-export default function Scene({ headLookAtEnabled = true, speaking = false }) {
+export default function Scene({
+  headLookAtEnabled = true,
+  speaking = false,
+  emotion = "neutral",
+  confidence = 1.0,
+  userSpeaking = false,
+  responseText = "",
+  interviewMode = false,
+  audioAnalyzer = null,
+}) {
   const avatarRef = useRef(null);
   const [avatarReady, setAvatarReady] = useState(false);
 
@@ -62,7 +72,16 @@ export default function Scene({ headLookAtEnabled = true, speaking = false }) {
           <Blink avatarRef={avatarRef} />
           {headLookAtEnabled ? <HeadLookAt avatarRef={avatarRef} /> : null}
           <Idle avatarRef={avatarRef} />
-          <LipSync avatarRef={avatarRef} speaking={speaking} />
+          <LipSync avatarRef={avatarRef} speaking={speaking} audioAnalyzer={audioAnalyzer} />
+          <AnimationOrchestrator
+            avatarRef={avatarRef}
+            emotion={emotion}
+            confidence={confidence}
+            speaking={speaking}
+            userSpeaking={userSpeaking}
+            responseText={responseText}
+            interviewMode={interviewMode}
+          />
         </>
       )}
 

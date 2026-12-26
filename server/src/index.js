@@ -60,5 +60,7 @@ export function startServer() {
   httpServer.listen(config.port, () => {
     console.log(`Shuggi server running on http://localhost:${config.port}`);
     console.log(`WebSocket available at ws://localhost:${config.port}`);
+    console.log(`  Gemini Pro: ${config.geminiApiKey ? '✓ configured' : '✗ not configured (using Ollama only)'}`);
+    console.log(`  ElevenLabs: ${config.elevenLabsApiKey ? '✓ configured' : '✗ not configured (using browser TTS)'}`);
   });
 }

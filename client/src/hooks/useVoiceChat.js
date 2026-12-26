@@ -15,6 +15,12 @@ export const useVoiceChat = (onResponseReceived) => {
   const socketRef = useRef(null);
   const reconnectTimeoutRef = useRef(null);
   const connectionAttemptsRef = useRef(0);
+  const onResponseRef = useRef(onResponseReceived);
+
+  // Socket listeners are registered once, so they read the latest callback from a ref
+  useEffect(() => {
+    onResponseRef.current = onResponseReceived;
+  });
 
   /** @type {React.MutableRefObject<TTSManager | null>} */
   const ttsManagerRef = useRef(null);
@@ -112,8 +118,8 @@ export const useVoiceChat = (onResponseReceived) => {
        */
       socketRef.current.on('transcript', (data) => {
         console.log('[WS] Transcript:', data.transcript);
-        if (onResponseReceived) {
-          onResponseReceived({
+        if (onResponseRef.current) {
+          onResponseRef.current({
             type: 'transcript',
             content: data.transcript,
           });
@@ -137,8 +143,8 @@ export const useVoiceChat = (onResponseReceived) => {
         setEmotionConfidence(data.emotionConfidence ?? 1.0);
         setEmotionSecondary(data.emotionSecondary ?? null);
         
-        if (onResponseReceived) {
-          onResponseReceived({
+        if (onResponseRef.current) {
+          onResponseRef.current({
             type: 'response',
             content: data.reply,
             emotion: data.emotion,
@@ -208,8 +214,8 @@ export const useVoiceChat = (onResponseReceived) => {
        */
       socketRef.current.on('tts-fallback', (data) => {
         console.log('[WS] TTS Fallback:', data.reason);
-        if (onResponseReceived) {
-          onResponseReceived({
+        if (onResponseRef.current) {
+          onResponseRef.current({
             type: 'tts-fallback',
             content: data.text,
             emotion: data.emotion,
@@ -285,7 +291,7 @@ export const useVoiceChat = (onResponseReceived) => {
       });
       attemptReconnect();
     }
-  }, [onResponseReceived]);
+  }, []);
 
   /**
    * Attempt to reconnect with exponential backoff

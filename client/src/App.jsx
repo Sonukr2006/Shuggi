@@ -32,6 +32,7 @@ export default function App() {
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
   const streamRef = useRef(null);
+  const transcriptRef = useRef("");
 
   const [isRecording, setIsRecording] = useState(false);
   const [isBrowserSpeaking, setIsBrowserSpeaking] = useState(false);
@@ -70,6 +71,7 @@ export default function App() {
     requestMetrics,
   } = useVoiceChat((response) => {
     if (response.type === "transcript") {
+      transcriptRef.current = response.content;
       setCurrentTranscript(response.content);
     } else if (response.type === "response") {
       const turnId =
@@ -79,7 +81,7 @@ export default function App() {
       const conversationTurn = {
         id: turnId,
         timestamp: Date.now(),
-        transcript: currentTranscript,
+        transcript: transcriptRef.current,
         reply: response.content,
         emotion: response.emotion,
         emotionConfidence: response.emotionConfidence,
@@ -91,12 +93,10 @@ export default function App() {
       setHistory((current) =>
         [conversationTurn, ...current].slice(0, MAX_HISTORY_ITEMS)
       );
-      // Always speak via browser TTS on response when ElevenLabs is not streaming
-      // (If ElevenLabs was streaming, audio would play through TTSManager instead)
-      if (!audioAnalyzer || !audioAnalyzer.isActive?.()) {
-        speakReply(response.content, response.emotion);
-      }
+      // Don't speak here: streamed audio plays through TTSManager,
+      // and the server sends "tts-fallback" when the browser should speak
       setCurrentTranscript("");
+      transcriptRef.current = "";
     } else if (response.type === "tts-fallback") {
       // ElevenLabs unavailable — also triggers browser speech synthesis
       speakReply(response.content, response.emotion);
